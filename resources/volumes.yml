@@ -1,0 +1,8 @@
+resources:
+  volumes:
+    landing_raw:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: raw
+      volume_type: MANAGED
+      comment: Landing zone for telemetry and registry files.

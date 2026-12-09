@@ -16,6 +16,24 @@ uv run pytest                # run the test suite
 uv run pre-commit install    # enable git hooks (ruff, secret checks)
 ```
 
+## Deploy
+
+The project is deployed with [Databricks Asset Bundles](https://docs.databricks.com/dev-tools/bundles/).
+Each environment is a Unity Catalog catalog in the same workspace: `ridescore_dev` and `ridescore_prod`.
+
+Prerequisites: Databricks CLI >= 1.28 authenticated to your workspace, and the two catalogs
+created once (see `scripts/platform_validation.sql`, block 1). Update `workspace.host` in
+`databricks.yml` to your workspace.
+
+```bash
+databricks bundle validate -t dev --profile <your-profile>
+databricks bundle deploy   -t dev --profile <your-profile>
+databricks bundle run ridescore_platform_check -t dev --profile <your-profile>
+```
+
+The platform check job verifies that the catalog has all schemas
+(`landing`, `bronze`, `silver`, `gold`, `ml`, `governed`, `ops`) and the landing volume.
+
 ## Documentation
 
 Technical documentation (architecture, data model, ADRs) lives in [`docs/`](docs/) (Portuguese).

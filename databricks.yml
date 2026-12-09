@@ -1,0 +1,37 @@
+# ridescore — Databricks Asset Bundle
+# Environments are separated by Unity Catalog catalog in a single workspace (docs/adr/0001).
+bundle:
+  name: ridescore
+
+include:
+  - resources/*.yml
+
+artifacts:
+  ridescore_wheel:
+    type: whl
+    build: uv build --wheel
+    path: .
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment.
+
+targets:
+  dev:
+    # No `mode: development`: it would prefix schema names and break the catalog layout.
+    default: true
+    workspace:
+      host: https://dbc-8a7a9485-17bd.cloud.databricks.com
+    variables:
+      catalog: ridescore_dev
+    presets:
+      trigger_pause_status: PAUSED
+
+  prod:
+    workspace:
+      host: https://dbc-8a7a9485-17bd.cloud.databricks.com
+      root_path: /Workspace/Shared/.bundle/ridescore/prod
+    variables:
+      catalog: ridescore_prod
+    presets:
+      trigger_pause_status: PAUSED
