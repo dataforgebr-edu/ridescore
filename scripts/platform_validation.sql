@@ -22,7 +22,8 @@ ALTER TABLE ridescore_dev.ops._capcheck SET ROW FILTER ridescore_dev.ops._region
 SELECT * FROM ridescore_dev.ops._capcheck;
 
 -- [4] Column tags
-ALTER TABLE ridescore_dev.ops._capcheck ALTER COLUMN cpf SET TAGS ('pii' = 'ssn')  -- 'pii' is a governed tag; allowed values are fixed;
+-- 'pii' is a governed tag: allowed values are fixed (email_address, phone_number, credit_card, ssn)
+ALTER TABLE ridescore_dev.ops._capcheck ALTER COLUMN cpf SET TAGS ('pii' = 'ssn');
 
 -- [5] ABAC policy (tag-based)
 CREATE OR REPLACE POLICY _capcheck_pii_policy ON SCHEMA ridescore_dev.ops
