@@ -22,8 +22,8 @@ The project is deployed with [Databricks Asset Bundles](https://docs.databricks.
 Each environment is a Unity Catalog catalog in the same workspace: `ridescore_dev` and `ridescore_prod`.
 
 Prerequisites: Databricks CLI >= 1.28 authenticated to your workspace, and the two catalogs
-created once with `scripts/setup_catalogs.sql`. Update `workspace.host` in
-`databricks.yml` to your workspace.
+created once with `scripts/setup_catalogs.sql`. The target workspace is never hardcoded:
+it comes from your CLI profile (`--profile`) or the `DATABRICKS_HOST` environment variable.
 
 ```bash
 databricks bundle validate -t dev --profile <your-profile>

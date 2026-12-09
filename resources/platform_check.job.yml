@@ -12,6 +12,6 @@ resources:
       environments:
         - environment_key: default
           spec:
-            environment_version: "3"
+            environment_version: "6"
             dependencies:
               - ../dist/*.whl
