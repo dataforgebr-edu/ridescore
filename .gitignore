@@ -1,0 +1,25 @@
+# Private context — never publish
+_private/
+context.md
+
+# Execution scratch
+.superpowers/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Databricks
+.databricks/
+.databrickscfg
+
+# Local / IDE
+.env
+.vscode/
+.idea/
