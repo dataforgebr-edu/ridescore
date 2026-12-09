@@ -5,17 +5,26 @@ import sys
 from collections.abc import Iterable
 from pathlib import PurePosixPath
 
-FORBIDDEN_PREFIXES = ("_private/",)
+FORBIDDEN_DIRS = frozenset({"_private", ".superpowers"})
 FORBIDDEN_NAMES = frozenset({"context.md", ".databrickscfg", ".env"})
 
 
+def _is_forbidden(path: str) -> bool:
+    parts = [part.lower() for part in PurePosixPath(path).parts]
+    name = parts[-1]
+    return (
+        any(part in FORBIDDEN_DIRS for part in parts[:-1])
+        or name in FORBIDDEN_NAMES
+        or name.startswith(".env.")
+    )
+
+
 def find_forbidden(paths: Iterable[str]) -> list[str]:
-    """Return the paths that must never be committed, preserving input order."""
-    return [
-        path
-        for path in paths
-        if path.startswith(FORBIDDEN_PREFIXES) or PurePosixPath(path).name in FORBIDDEN_NAMES
-    ]
+    """Return the paths that must never be committed, preserving input order.
+
+    Matching is case-insensitive; forbidden directories match at any depth.
+    """
+    return [path for path in paths if _is_forbidden(path)]
 
 
 def main() -> int:

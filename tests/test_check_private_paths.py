@@ -22,3 +22,21 @@ def test_flags_private_and_secrets():
 
 def test_clean_tree():
     assert find_forbidden(["README.md", "src/ridescore/platform_check.py"]) == []
+
+
+def test_flags_private_dirs_at_any_depth():
+    assert find_forbidden(["docs/_private/x.md", ".superpowers/sdd/progress.md"]) == [
+        "docs/_private/x.md",
+        ".superpowers/sdd/progress.md",
+    ]
+
+
+def test_case_insensitive_names():
+    assert find_forbidden(["Context.md", "_PRIVATE/a.md"]) == ["Context.md", "_PRIVATE/a.md"]
+
+
+def test_flags_env_variants():
+    assert find_forbidden([".env.local", "config/.env.prod", "docs/environment.md"]) == [
+        ".env.local",
+        "config/.env.prod",
+    ]

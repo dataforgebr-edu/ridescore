@@ -9,7 +9,9 @@ include:
 artifacts:
   ridescore_wheel:
     type: whl
-    build: uv build --wheel
+    build: uv build --wheel --clear
+    # Appends a build timestamp to the wheel version so serverless never reuses a cached wheel.
+    dynamic_version: true
     path: .
 
 variables:

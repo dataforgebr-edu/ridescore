@@ -8,9 +8,30 @@ repos:
       - id: trailing-whitespace
       - id: detect-private-key
       - id: check-added-large-files
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.6
+
+  # Local hooks run the tool versions pinned in uv.lock (same as CI).
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix]
+        name: ruff
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
       - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: forbidden-paths
+        name: forbidden paths
+        entry: uv run python scripts/check_private_paths.py
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit, pre-push]
+      - id: secrets
+        name: secrets
+        entry: uv run python scripts/check_secrets.py
+        language: system
+        types: [text]
+        stages: [pre-commit, pre-push]
