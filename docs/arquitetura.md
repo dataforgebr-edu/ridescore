@@ -67,6 +67,7 @@ uv run pre-commit install
 ### Configuração do service principal de CI
 
 1. Criar o service principal `ridescore-ci` e um secret OAuth para ele.
-2. Conceder ao SP, no catálogo `ridescore_prod`: `USE CATALOG`, `CREATE SCHEMA`, `MANAGE` (ou transferir a propriedade dos schemas e do volume ao SP).
-3. Conceder ao SP permissão `CAN_MANAGE` na pasta `/Workspace/Shared/.bundle/ridescore/prod` e no job de prod.
-4. Criar no repositório GitHub os secrets de repositório `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` e `DATABRICKS_CLIENT_SECRET`, e o environment `prod` (usado pelo deploy para proteção/aprovação).
+2. Conceder ao SP `ALL PRIVILEGES` e `MANAGE` no catálogo `ridescore_prod` (e nada no `ridescore_dev`).
+3. Criar no repositório GitHub os secrets de repositório `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` e `DATABRICKS_CLIENT_SECRET`, e o environment `prod` (usado pelo deploy para proteção/aprovação).
+
+As permissões de workspace **não** são dadas pela interface: o target `prod` do `databricks.yml` declara `CAN_MANAGE` para o SP (resolvido pelo nome `ridescore-ci` com *lookup*, sem gravar o Application ID no repositório). Prod é implantado **somente pelo CI**: sem `root_path`, o bundle fica na pasta pessoal do SP, que outros usuários não editam, e o SP é o dono do job.

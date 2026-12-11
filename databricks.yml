@@ -19,6 +19,10 @@ artifacts:
 variables:
   catalog:
     description: Unity Catalog catalog for this environment.
+  ci_service_principal:
+    description: Application ID of the CI service principal, resolved by display name.
+    lookup:
+      service_principal: ridescore-ci
 
 targets:
   dev:
@@ -30,9 +34,13 @@ targets:
       trigger_pause_status: PAUSED
 
   prod:
-    workspace:
-      root_path: /Workspace/Shared/.bundle/ridescore/prod
+    # Deployed only by the CI service principal (deploy-prod workflow): with no root_path, the
+    # bundle lives in that principal's home folder, which other workspace users cannot edit.
     variables:
       catalog: ridescore_prod
+    # Prod is deployed by the CI service principal; declared here so deploys never drift from UI edits.
+    permissions:
+      - level: CAN_MANAGE
+        service_principal_name: ${var.ci_service_principal}
     presets:
       trigger_pause_status: PAUSED
