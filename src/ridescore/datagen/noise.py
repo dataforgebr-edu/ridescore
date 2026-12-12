@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ridescore.datagen.config import NoiseRates
+from ridescore.datagen.trips import IDLE_TAIL_MAX_S
 
 CORRUPTIBLE = ("lat", "lon", "gps_accuracy_m", "speed_kmh", "accel_x")
 
@@ -51,7 +52,7 @@ def inject_idle_tail(df: pd.DataFrame, rng: np.random.Generator, rate: float) ->
     for pos in _picked_trips(df, rng, rate):
         last = df.iloc[pos[-1]]
         step = max(1, int(round(1 / last.sampling_rate_hz)))
-        offsets = np.arange(step, int(rng.integers(120, 601)) + 1, step)
+        offsets = np.arange(step, int(rng.integers(120, IDLE_TAIL_MAX_S + 1)) + 1, step)
         k = len(offsets)
         tail = pd.DataFrame({c: [last[c]] * k for c in df.columns})
         tail["event_ts"] = last.event_ts + pd.to_timedelta(offsets, unit="s")

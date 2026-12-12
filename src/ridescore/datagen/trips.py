@@ -29,6 +29,9 @@ TELEMETRY_COLUMNS = (
     "app_version",
 )
 M_PER_DEG = 111_320.0
+# Room left after every trip for the noise catalogue's idle tail (engine off, app still on):
+# the next trip and midnight never fall inside it.
+IDLE_TAIL_MAX_S = 600
 GRAVITY = 9.81
 
 
@@ -177,7 +180,7 @@ def simulate_day_telemetry(world, cfg: DatagenConfig, day: date):
         for i, start in enumerate(_start_seconds(rng, r.usage_type, k, weekend)):
             start = max(start, next_free)
             duration = max(120, int(rng.gamma(2.0, profile.mean_trip_min * 30)))
-            if start + duration >= 86400:
+            if start + duration + IDLE_TAIL_MAX_S >= 86400:
                 break
             hz = cfg.app_versions[r.app_version].sampling_hz
             trip = _trip_arrays(
@@ -198,7 +201,7 @@ def simulate_day_telemetry(world, cfg: DatagenConfig, day: date):
             frames.append(trip)
             km += float(trip["speed_kmh"].mean()) * duration / 3600
             lat, lon = float(trip["lat"][-1]), float(trip["lon"][-1])
-            next_free = start + duration + 300
+            next_free = start + duration + IDLE_TAIL_MAX_S + 60
             n_trips += 1
         summary.append((r.device_id, r.policy_id, n_trips, km))
     columns = [*TELEMETRY_COLUMNS, "trip_id"]

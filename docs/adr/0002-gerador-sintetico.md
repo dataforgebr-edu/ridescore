@@ -34,4 +34,4 @@ O projeto não tem dados reais de telemetria: todos os dados são simulados. O g
 - **O modelo aprende o que o gerador injeta.** A acurácia do ML não é uma descoberta: o mérito está no pipeline e na metodologia de comparação (baseline × combinado). O resultado esperado e explicável é que a telemetria ajuda a prever colisão e pouco ajuda a prever roubo.
 - Com 1000 segurados, a carteira tem cerca de 185 sinistros por ano: suficiente para comparar modelos, com métricas mais ruidosas do que em uma carteira real.
 - Com amostragem de 5 a 10 s, parte das manobras bruscas curtas não aparece na telemetria. Isso é realista (apps reais também amostram) e precisa ser considerado na detecção de eventos.
-- Trocar qualquer parâmetro exige limpar o volume de landing e o estado do catálogo.
+- Trocar qualquer parâmetro exige limpar o volume de landing e o estado do catálogo; o job detecta isso pelo fingerprint. Mudanças no **código** do gerador não alteram o fingerprint: depois delas, o landing do catálogo também precisa ser limpo e regenerado.

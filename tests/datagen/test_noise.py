@@ -87,3 +87,24 @@ def test_corrupt_rows_serialize_as_valid_json(telemetry):
     text = df.to_json(orient="records", lines=True, date_format="iso", date_unit="s")
     rows = [json.loads(line) for line in text.splitlines()]
     assert len(rows) == len(df)
+
+
+def test_idle_tail_never_overlaps_next_trip():
+    from ridescore.datagen.trips import simulate_day_telemetry
+    from ridescore.datagen.world import advance_day, initial_world
+
+    only_delivery = {
+        "leisure": {"share": 0.0},
+        "commute": {"share": 0.0},
+        "delivery": {"share": 1.0},
+    }
+    cfg = load_config(n_policyholders=40, usage=only_delivery)
+    world, _ = advance_day(initial_world(cfg), cfg, cfg.start_date)
+    telemetry, _ = simulate_day_telemetry(world, cfg, cfg.start_date)
+    noisy = noise.inject_idle_tail(telemetry, np.random.default_rng(0), 1.0)
+
+    ordered = noisy.sort_values(["device_id", "event_ts"], kind="stable")
+    switches = ordered.groupby("device_id").trip_id.apply(lambda s: (s != s.shift()).sum())
+    trips = ordered.groupby("device_id").trip_id.nunique()
+    assert (switches == trips).all()  # every trip is one contiguous block in time
+    assert (noisy.event_ts.dt.date == cfg.start_date).all()
