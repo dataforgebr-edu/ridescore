@@ -1,0 +1,39 @@
+# Synthetic world parameters (see docs/adr/0002). Changing seed or start_date requires a fresh catalog state.
+seed: 20261201
+start_date: 2025-12-01
+backfill_days: 365
+n_policyholders: 2000
+telemetry_shards: 8
+
+# Area of operation: Sao Paulo bounding box, split into a 3x3 grid of zones (Z1..Z9).
+bbox: {lat_min: -23.70, lat_max: -23.45, lon_min: -46.80, lon_max: -46.45}
+
+usage:
+  leisure: {share: 0.50, trips_per_day: 0.6, mean_trip_min: 12}
+  commute: {share: 0.35, trips_per_day: 2.0, mean_trip_min: 25}
+  delivery: {share: 0.15, trips_per_day: 6.0, mean_trip_min: 8}
+
+app_versions:
+  "3.4.0": {share: 0.55, sampling_hz: 0.2}
+  "4.1.0": {share: 0.45, sampling_hz: 1.0}
+
+# Probabilities: per point (gps_jump, corrupt_field), per trip (signal_gap, idle_tail),
+# per row (duplicate, out_of_order), per policyholder (invalid_cpf, null_email).
+noise:
+  gps_jump: 0.002
+  signal_gap: 0.10
+  duplicate: 0.01
+  out_of_order: 0.05
+  corrupt_field: 0.001
+  idle_tail: 0.05
+  invalid_cpf: 0.005
+  null_email: 0.01
+
+# Arrival delay in days -> probability. Delays above 3 days exceed the pipeline watermark.
+delay_probs: {0: 0.90, 1: 0.06, 2: 0.025, 5: 0.015}
+
+# Base annual claim frequency per policy.
+claim_rates: {collision: 0.08, theft: 0.03, third_party: 0.03}
+
+# Daily probability per policy; renewal is the probability of renewing at end_date.
+endorsement_rates: {zip_change: 0.0005, motorcycle_swap: 0.0003, cancellation: 0.0002, renewal: 0.85}
