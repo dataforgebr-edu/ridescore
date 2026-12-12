@@ -1,0 +1,31 @@
+# Medallion + support schemas, created in the target's catalog.
+resources:
+  schemas:
+    landing:
+      catalog_name: ${var.catalog}
+      name: landing
+      comment: Raw files delivered by upstream systems (volumes).
+    bronze:
+      catalog_name: ${var.catalog}
+      name: bronze
+      comment: Raw ingested data, as delivered.
+    silver:
+      catalog_name: ${var.catalog}
+      name: silver
+      comment: Cleaned, deduplicated and conformed data.
+    gold:
+      catalog_name: ${var.catalog}
+      name: gold
+      comment: Business-ready aggregates, features and scores.
+    ml:
+      catalog_name: ${var.catalog}
+      name: ml
+      comment: Training sets and registered models.
+    governed:
+      catalog_name: ${var.catalog}
+      name: governed
+      comment: Governance functions, persona mapping and governed views.
+    ops:
+      catalog_name: ${var.catalog}
+      name: ops
+      comment: Data quality metrics, generator state and observability.

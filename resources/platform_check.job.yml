@@ -1,0 +1,17 @@
+resources:
+  jobs:
+    ridescore_platform_check:
+      name: ridescore_platform_check_${bundle.target}
+      tasks:
+        - task_key: platform_check
+          environment_key: default
+          python_wheel_task:
+            package_name: ridescore
+            entry_point: platform_check
+            parameters: ["--catalog", "${var.catalog}"]
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl

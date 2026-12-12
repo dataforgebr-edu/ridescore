@@ -1,0 +1,46 @@
+# ridescore — Databricks Asset Bundle
+# Environments are separated by Unity Catalog catalog in a single workspace (docs/adr/0001).
+# The workspace is not hardcoded: it comes from the CLI auth context, i.e. `--profile <name>`
+# locally or the DATABRICKS_HOST environment variable (CI).
+bundle:
+  name: ridescore
+
+include:
+  - resources/*.yml
+
+artifacts:
+  ridescore_wheel:
+    type: whl
+    build: uv build --wheel --clear
+    # Appends a build timestamp to the wheel version so serverless never reuses a cached wheel.
+    dynamic_version: true
+    path: .
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment.
+  ci_service_principal:
+    description: Application ID of the CI service principal, resolved by display name.
+    lookup:
+      service_principal: ridescore-ci
+
+targets:
+  dev:
+    # No `mode: development`: it would prefix schema names and break the catalog layout.
+    default: true
+    variables:
+      catalog: ridescore_dev
+    presets:
+      trigger_pause_status: PAUSED
+
+  prod:
+    # Deployed only by the CI service principal (deploy-prod workflow): with no root_path, the
+    # bundle lives in that principal's home folder, which other workspace users cannot edit.
+    variables:
+      catalog: ridescore_prod
+    # Prod is deployed by the CI service principal; declared here so deploys never drift from UI edits.
+    permissions:
+      - level: CAN_MANAGE
+        service_principal_name: ${var.ci_service_principal}
+    presets:
+      trigger_pause_status: PAUSED
