@@ -42,9 +42,12 @@ class RunReport:
 
 
 def plan_run(last_day: date | None, cfg: DatagenConfig, days: int) -> list[date]:
-    """No state: the whole backfill. Otherwise: the next ``days`` simulated days."""
+    """Remaining backfill days if the backfill is incomplete, otherwise the next ``days`` days."""
+    backfill = [cfg.start_date + timedelta(days=i) for i in range(cfg.backfill_days)]
     if last_day is None:
-        return [cfg.start_date + timedelta(days=i) for i in range(cfg.backfill_days)]
+        return backfill
+    if last_day < backfill[-1]:
+        return [d for d in backfill if d > last_day]
     return [last_day + timedelta(days=i) for i in range(1, days + 1)]
 
 

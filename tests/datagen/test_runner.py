@@ -11,11 +11,11 @@ def _tree(root):
 
 
 def test_incremental_equals_batch(tmp_path):
-    cfg = load_config(n_policyholders=30, delay_probs={0: 0.6, 1: 0.2, 5: 0.2})
+    cfg = load_config(n_policyholders=30, backfill_days=6, delay_probs={0: 0.6, 1: 0.2, 5: 0.2})
     days = [cfg.start_date + timedelta(days=i) for i in range(6)]
-    assert plan_run(None, cfg, days=3)[0] == cfg.start_date
-    assert len(plan_run(None, cfg, days=3)) == cfg.backfill_days
-    assert plan_run(days[2], cfg, days=3) == days[3:]
+    assert plan_run(None, cfg, days=1) == days  # backfill
+    assert plan_run(days[2], cfg, days=1) == days[3:]  # a sliced backfill resumes
+    assert plan_run(days[5], cfg, days=2) == [days[5] + timedelta(days=i) for i in (1, 2)]
 
     run_days(cfg, tmp_path / "batch", days)
     run_days(cfg, tmp_path / "incr", days[:3])

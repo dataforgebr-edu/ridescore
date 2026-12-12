@@ -1,0 +1,31 @@
+resources:
+  jobs:
+    ridescore_datagen:
+      name: ridescore_datagen_${bundle.target}
+      description: Simulates the insurer's daily deliveries (registry changes, telemetry, claims) into the landing volume.
+      max_concurrent_runs: 1  # one writer: the state table and the landing files must not race
+      timeout_seconds: 7200
+      parameters:
+        - name: days
+          default: "1"
+        - name: max_days
+          default: "0"
+      tasks:
+        - task_key: generate
+          environment_key: default
+          python_wheel_task:
+            package_name: ridescore
+            entry_point: datagen
+            parameters:
+              - "--catalog"
+              - "${var.catalog}"
+              - "--days"
+              - "{{job.parameters.days}}"
+              - "--max-days"
+              - "{{job.parameters.max_days}}"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl
