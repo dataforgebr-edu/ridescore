@@ -14,8 +14,8 @@ usage:
   delivery: {share: 0.15, trips_per_day: 6.0, mean_trip_min: 8}
 
 app_versions:
-  "3.4.0": {share: 0.55, sampling_hz: 0.2}
-  "4.1.0": {share: 0.45, sampling_hz: 1.0}
+  "3.4.0": {share: 0.55, sampling_hz: 0.1}
+  "4.1.0": {share: 0.45, sampling_hz: 0.25}
 
 # Probabilities: per point (gps_jump, corrupt_field), per trip (signal_gap, idle_tail),
 # per row (duplicate, out_of_order), per policyholder (invalid_cpf, null_email).
