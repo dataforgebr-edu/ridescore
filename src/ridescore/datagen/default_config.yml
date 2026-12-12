@@ -32,8 +32,8 @@ noise:
 # Arrival delay in days -> probability. Delays above 3 days exceed the pipeline watermark.
 delay_probs: {0: 0.90, 1: 0.06, 2: 0.025, 5: 0.015}
 
-# Base annual claim frequency per policy.
-claim_rates: {collision: 0.08, theft: 0.03, third_party: 0.03}
+# Base annual claim frequency per policy, before risk multipliers (garage and tracker cut theft).
+claim_rates: {collision: 0.08, theft: 0.07, third_party: 0.03}
 
 # Daily probability per policy; renewal is the probability of renewing at end_date.
 endorsement_rates: {zip_change: 0.0005, motorcycle_swap: 0.0003, cancellation: 0.0002, renewal: 0.85}
