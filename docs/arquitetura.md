@@ -24,7 +24,19 @@ Uma seguradora de motos quer precificar pelo comportamento real de pilotagem, e 
 
 A lógica de telemetria (limpeza de GPS, segmentação de viagens, detecção de eventos, features) vive no pacote Python `ridescore`, com testes unitários, e é importada pela pipeline.
 
-> Status: a Fase 0 (fundação) está implementada. As camadas acima são construídas nas fases seguintes.
+### Gerador sintético (Fase 1)
+
+```
+default_config.yml → population → world (endossos = CDC) → trips (telemetria) → noise ─┐
+                                       └──────────────→ claims (risco latente) ────────┤
+                                                                                       ▼
+runner (dia a dia, puro) → landing (JSON gz por data de chegada; atrasados em _pending/)
+job (Spark): estado em ops.datagen_state (MERGE) e chamada do runner
+```
+
+Detalhes do contrato em [modelo de dados](modelo-de-dados.md) e decisões no [ADR 0002](adr/0002-gerador-sintetico.md).
+
+> Status: Fases 0 (fundação) e 1 (gerador) implementadas. As camadas acima são construídas nas fases seguintes.
 
 ## Ambientes
 
