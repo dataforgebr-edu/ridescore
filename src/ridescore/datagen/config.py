@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 from dataclasses import dataclass
 from datetime import date
 from importlib import resources
@@ -114,3 +115,8 @@ def load_config(path: Path | None = None, **overrides: Any) -> DatagenConfig:
     _check_sums_to_one("usage shares", [u.share for u in cfg.usage.values()])
     _check_sums_to_one("app_versions shares", [a.share for a in cfg.app_versions.values()])
     return cfg
+
+
+def config_fingerprint(cfg: DatagenConfig) -> str:
+    """Short hash of every parameter: any change means a different synthetic world."""
+    return hashlib.sha256(repr(cfg).encode()).hexdigest()[:16]

@@ -8,6 +8,8 @@ reaches their arrival date. Spark and Auto Loader skip names starting with ``_``
 from __future__ import annotations
 
 import os
+import shutil
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -38,13 +40,20 @@ def assign_delays(
 
 
 def write_jsonl_gz(df: pd.DataFrame, path: Path) -> int:
-    """Write atomically (hidden temp file, then rename) so readers never see a partial file."""
+    """Compress on local disk, then copy once into place under a hidden name and rename.
+
+    On a UC volume every write is a network upload, so the file is built locally first;
+    the hidden name keeps readers (which skip names starting with ".") off a partial file.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.parent / f".{path.name}.tmp"
-    df.to_json(
-        tmp, orient="records", lines=True, date_format="iso", date_unit="s", compression=GZIP
-    )
-    os.replace(tmp, path)
+    with tempfile.TemporaryDirectory() as scratch:
+        local = Path(scratch) / path.name
+        df.to_json(
+            local, orient="records", lines=True, date_format="iso", date_unit="s", compression=GZIP
+        )
+        hidden = path.parent / f".{path.name}.tmp"
+        shutil.copyfile(local, hidden)
+        os.replace(hidden, path)
     return len(df)
 
 

@@ -1,9 +1,10 @@
-# Synthetic world parameters (see docs/adr/0002). Changing seed or start_date requires a fresh catalog state.
+# Synthetic world parameters (see docs/adr/0002). Changing any of them creates another world:
+# the job refuses to run on a catalog whose state was written with a different config.
 seed: 20261201
 start_date: 2025-12-01
 backfill_days: 365
-n_policyholders: 2000
-telemetry_shards: 8
+n_policyholders: 1000
+telemetry_shards: 4
 
 # Area of operation: Sao Paulo bounding box, split into a 3x3 grid of zones (Z1..Z9).
 bbox: {lat_min: -23.70, lat_max: -23.45, lon_min: -46.80, lon_max: -46.45}
@@ -15,7 +16,7 @@ usage:
 
 app_versions:
   "3.4.0": {share: 0.55, sampling_hz: 0.1}
-  "4.1.0": {share: 0.45, sampling_hz: 0.25}
+  "4.1.0": {share: 0.45, sampling_hz: 0.2}
 
 # Probabilities: per point (gps_jump, corrupt_field), per trip (signal_gap, idle_tail),
 # per row (duplicate, out_of_order), per policyholder (invalid_cpf, null_email).

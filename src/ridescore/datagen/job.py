@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from ridescore import __version__
-from ridescore.datagen.config import DatagenConfig, load_config
+from ridescore.datagen.config import DatagenConfig, config_fingerprint, load_config
 from ridescore.datagen.runner import ConfigMismatchError, plan_run, run_days
 
 STATE_TABLE = "ops.datagen_state"
@@ -37,11 +37,11 @@ def check_state(state_row: dict | None, cfg: DatagenConfig) -> date | None:
     """Last simulated day, or None for a fresh catalog; refuses state from another world."""
     if state_row is None:
         return None
-    if state_row["seed"] != cfg.seed or state_row["start_date"] != cfg.start_date:
+    if state_row["config_hash"] != config_fingerprint(cfg):
         raise ConfigMismatchError(
-            f"{STATE_TABLE} holds seed={state_row['seed']}, start_date={state_row['start_date']}; "
-            f"config has seed={cfg.seed}, start_date={cfg.start_date}. "
-            "Reset the catalog's landing volume and state before changing either."
+            f"{STATE_TABLE} was written with config {state_row['config_hash']}, the current config "
+            f"is {config_fingerprint(cfg)}. Changing generator parameters creates another world: "
+            "reset the catalog's landing volume and state first."
         )
     return state_row["last_simulated_day"]
 
@@ -54,8 +54,8 @@ def main(argv: list[str] | None = None) -> None:
     spark = SparkSession.builder.getOrCreate()
     table = f"`{args.catalog}`.{STATE_TABLE}"
     spark.sql(
-        f"CREATE TABLE IF NOT EXISTS {table} (id INT, seed BIGINT, start_date DATE, "
-        "last_simulated_day DATE, updated_at TIMESTAMP) "
+        f"CREATE TABLE IF NOT EXISTS {table} (id INT, config_hash STRING, seed BIGINT, "
+        "start_date DATE, last_simulated_day DATE, updated_at TIMESTAMP) "
         "COMMENT 'Synthetic generator clock: last simulated day written to the landing volume.'"
     )
     rows = spark.table(table).where("id = 1").collect()
@@ -70,7 +70,8 @@ def main(argv: list[str] | None = None) -> None:
     spark.sql(
         f"""
         MERGE INTO {table} AS t
-        USING (SELECT 1 AS id, {cfg.seed} AS seed, DATE'{cfg.start_date}' AS start_date,
+        USING (SELECT 1 AS id, '{config_fingerprint(cfg)}' AS config_hash, {cfg.seed} AS seed,
+                      DATE'{cfg.start_date}' AS start_date,
                       DATE'{days[-1]}' AS last_simulated_day,
                       current_timestamp() AS updated_at) AS s
         ON t.id = s.id
