@@ -4,7 +4,11 @@ version = "0.1.0"
 description = "Usage-based motorcycle insurance: driver risk scoring from riding telemetry on Databricks."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyyaml>=6",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "pre-commit>=4"]
@@ -29,3 +33,4 @@ select = ["E", "F", "I", "UP", "B"]
 
 [project.scripts]
 platform_check = "ridescore.platform_check:main"
+datagen = "ridescore.datagen.job:main"

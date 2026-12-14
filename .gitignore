@@ -23,3 +23,7 @@ build/
 .env
 .vscode/
 .idea/
+
+# Local debug helpers (not versioned)
+scripts/debug_datagen.py
+tmp_landing/
