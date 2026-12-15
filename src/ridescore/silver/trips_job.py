@@ -1,0 +1,116 @@
+"""Silver trips and riding events, recomputed for the days that can still change.
+
+A telemetry point is accepted up to 3 days after its event day (see ridescore.pipeline), so after
+each pipeline update only the last days can gain points. This job rebuilds those days from
+`silver.telemetry_clean` with the pure-pandas logic of ridescore.telemetry (one pandas call per
+device-day) and replaces exactly those days in `silver.trips` and `silver.riding_events`.
+Trip and event ids are deterministic, so rerunning it gives the same tables.
+"""
+
+import argparse
+from datetime import date, timedelta
+
+import pandas as pd
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
+
+from ridescore.datagen.trips import TELEMETRY_COLUMNS
+from ridescore.pipeline.transforms import TOLERANCE_DAYS
+from ridescore.silver.ops_views import ensure_ops_views
+from ridescore.telemetry.events import EVENT_COLUMNS, detect_events
+from ridescore.telemetry.segment import TRIP_COLUMNS, prepare_points, segment_trips, summarize_trips
+
+TRIPS_SCHEMA = (
+    "trip_id string, device_id string, event_date date, start_ts timestamp, end_ts timestamp, "
+    "duration_s double, distance_km double, n_points bigint, gps_outliers bigint, "
+    "avg_speed_kmh double, max_speed_kmh double, app_version string, sampling_rate_hz double"
+)
+EVENTS_SCHEMA = (
+    "event_id string, trip_id string, device_id string, event_date date, event_type string, "
+    "start_ts timestamp, end_ts timestamp, peak_value double, n_points bigint"
+)
+
+
+def recompute_window(
+    trips_max: date | None,
+    clean_min: date | None,
+    clean_max: date | None,
+    tolerance_days: int = TOLERANCE_DAYS,
+) -> tuple[date, date] | None:
+    """Event days to rebuild: from `tolerance_days` before the last built day to the newest."""
+    if clean_max is None:
+        return None
+    if trips_max is None:
+        return clean_min, clean_max
+    return max(clean_min, trips_max - timedelta(days=tolerance_days)), clean_max
+
+
+def _trips(points: pd.DataFrame) -> pd.DataFrame:
+    trips = summarize_trips(segment_trips(prepare_points(points)))
+    return trips.astype({"n_points": "int64", "gps_outliers": "int64"})[list(TRIP_COLUMNS)]
+
+
+def _events(points: pd.DataFrame) -> pd.DataFrame:
+    events = detect_events(segment_trips(prepare_points(points)))
+    return events.astype({"n_points": "int64"})[list(EVENT_COLUMNS)]
+
+
+def compute_trips(points: DataFrame) -> tuple[DataFrame, DataFrame]:
+    """Trips and riding events from clean telemetry points (one pandas call per device-day)."""
+    grouped = points.select(*TELEMETRY_COLUMNS, "event_date").groupBy("device_id", "event_date")
+    return grouped.applyInPandas(_trips, TRIPS_SCHEMA), grouped.applyInPandas(
+        _events, EVENTS_SCHEMA
+    )
+
+
+def replace_window(df: DataFrame, table: str, start: date, end: date) -> None:
+    """Overwrite the event days [start, end] of `table` with `df` (creating it if needed)."""
+    spark = df.sparkSession
+    schema = ", ".join(f"{f.name} {f.dataType.simpleString()}" for f in df.schema.fields)
+    spark.sql(f"CREATE TABLE IF NOT EXISTS {table} ({schema}) CLUSTER BY (event_date)")
+    (
+        df.where(F.col("event_date").between(start, end))
+        .write.mode("overwrite")
+        .option("replaceWhere", f"event_date BETWEEN '{start}' AND '{end}'")
+        .saveAsTable(table)
+    )
+
+
+def build_trips(spark: SparkSession, catalog: str, start: date, end: date) -> None:
+    points = spark.read.table(f"{catalog}.silver.telemetry_clean").where(
+        F.col("event_date").between(start, end)
+    )
+    trips, events = compute_trips(points)
+    replace_window(trips, f"{catalog}.silver.trips", start, end)
+    replace_window(events, f"{catalog}.silver.riding_events", start, end)
+
+
+def _max_date(spark: SparkSession, table: str, agg=F.max) -> date | None:
+    if not spark.catalog.tableExists(table):
+        return None
+    return spark.read.table(table).agg(agg("event_date")).first()[0]
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--catalog", required=True)
+    args = parser.parse_args(argv)
+
+    spark = SparkSession.builder.getOrCreate()
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
+    clean = f"{args.catalog}.silver.telemetry_clean"
+    window = recompute_window(
+        _max_date(spark, f"{args.catalog}.silver.trips"),
+        _max_date(spark, clean, F.min),
+        _max_date(spark, clean),
+    )
+    if window is None:
+        print("No clean telemetry yet: nothing to do.")
+    else:
+        print(f"Rebuilding trips and riding events for {window[0]}..{window[1]}")
+        build_trips(spark, args.catalog, *window)
+    ensure_ops_views(spark, args.catalog)
+
+
+if __name__ == "__main__":
+    main()

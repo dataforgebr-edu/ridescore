@@ -1,0 +1,20 @@
+resources:
+  jobs:
+    ridescore_silver_trips:
+      name: ridescore_silver_trips_${bundle.target}
+      description: Rebuilds silver.trips and silver.riding_events for the days that can still receive late telemetry.
+      max_concurrent_runs: 1  # replaceWhere windows must not race
+      timeout_seconds: 7200
+      tasks:
+        - task_key: trips
+          environment_key: default
+          python_wheel_task:
+            package_name: ridescore
+            entry_point: silver_trips
+            parameters: ["--catalog", "${var.catalog}"]
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+            dependencies:
+              - ../dist/*.whl
