@@ -1,0 +1,19 @@
+resources:
+  pipelines:
+    ridescore_pipeline:
+      name: ridescore_pipeline_${bundle.target}
+      catalog: ${var.catalog}
+      schema: silver  # Bronze tables are published as bronze.raw_*
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      root_path: ../src  # makes the `ridescore` package importable by the pipeline sources
+      libraries:
+        - glob:
+            include: ../src/pipelines/ridescore/**
+      configuration:
+        landing_root: /Volumes/${var.catalog}/landing/raw
+      event_log:
+        catalog: ${var.catalog}
+        schema: ops
+        name: pipeline_event_log
