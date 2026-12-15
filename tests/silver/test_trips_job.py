@@ -78,3 +78,19 @@ def test_build_trips_matches_pandas(spark):
         assert stored.select("trip_id").distinct().count() == len(expected_trips)
     finally:
         spark.sql(f"DROP TABLE IF EXISTS {table}")
+
+
+def test_events_are_written_before_trips(monkeypatch):
+    """silver.trips marks how far the job got: if it stops between the two writes, the next run's
+    window (anchored on trips) must still redo the missing riding_events."""
+    from unittest.mock import MagicMock
+
+    from ridescore.silver import trips_job
+
+    written = []
+    monkeypatch.setattr(trips_job, "compute_trips", lambda points: ("trips_df", "events_df"))
+    monkeypatch.setattr(
+        trips_job, "replace_window", lambda df, table, start, end: written.append(table)
+    )
+    trips_job.build_trips(MagicMock(), "cat", D, D)
+    assert written == ["cat.silver.riding_events", "cat.silver.trips"]

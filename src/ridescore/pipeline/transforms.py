@@ -2,7 +2,8 @@
 
 Lateness is a business rule on the *arrival date* (the `date=` folder the file landed in), not on
 the streaming watermark: a point is accepted when it arrives at most TOLERANCE_DAYS after the day
-it was recorded. The watermark only bounds the state kept for deduplication, with a day of slack.
+it was recorded. The dedup watermark tracks *ingestion* time, which only increases, so it bounds
+the dedup state without ever discarding an accepted point, whatever order the files are read in.
 """
 
 from pyspark.sql import Column, DataFrame
@@ -43,12 +44,13 @@ def is_late() -> Column:
 def dedup_points(df: DataFrame) -> DataFrame:
     """Drop resent points (same device and event time).
 
-    On a stream, dedup state is kept for DEDUP_WATERMARK; a batch DataFrame needs no watermark.
+    On a stream, keys are remembered for DEDUP_WATERMARK of ingestion time (resends arrive in the
+    same or a later delivery); a batch DataFrame needs no watermark.
     """
     keys = ["device_id", "event_ts"]
     if not df.isStreaming:
         return df.dropDuplicates(keys)
-    return df.withWatermark("event_ts", DEDUP_WATERMARK).dropDuplicatesWithinWatermark(keys)
+    return df.withWatermark("_ingested_at", DEDUP_WATERMARK).dropDuplicatesWithinWatermark(keys)
 
 
 def _check_digit(d: str, n: int) -> str:

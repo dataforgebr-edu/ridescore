@@ -49,3 +49,20 @@ def test_cpf_valid_matches_generator(spark):
     df = spark.createDataFrame([(c,) for c in cpfs], "cpf string")
     got = {r.cpf: r.ok for r in df.select("cpf", cpf_valid("cpf").alias("ok")).collect()}
     assert got == {c: (cpf_is_valid(c) if c else False) for c in cpfs}
+
+
+def test_dedup_watermark_follows_ingestion_time(spark):
+    """The dedup watermark must never drop an accepted point: it tracks ingestion time (always
+    increasing), not event time, so files processed out of arrival order are safe."""
+    stream = (
+        spark.readStream.format("rate")
+        .load()
+        .select(
+            F.lit("DV000001").alias("device_id"),
+            F.col("timestamp").alias("event_ts"),
+            F.current_timestamp().alias("_ingested_at"),
+        )
+    )
+    plan = dedup_points(stream)._plan.print()
+    watermarked = [line for line in plan.splitlines() if "Watermark" in line]
+    assert watermarked and all("_ingested_at" in line for line in watermarked), plan

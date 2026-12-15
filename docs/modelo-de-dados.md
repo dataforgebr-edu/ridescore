@@ -71,7 +71,7 @@ O ruído é injetado de propósito: cada tipo é um problema real que a pipeline
 | Fora de ordem | telemetria, por linha | linhas fora de sequência no arquivo | ordenação por `event_ts` na segmentação |
 | Campo corrompido | telemetria, por linha | campo numérico nulo ou `"N/A"` | schema explícito: valor vira `null` + `_rescued_data`; expectation `parsed_cleanly` (warn) |
 | Taxas de amostragem diferentes | telemetria | duas versões do app (0,1 e 0,2 Hz) | eventos e métricas por distância (Gold) |
-| Chegada atrasada | telemetria e sinistros | 1, 2 ou 5 dias de atraso (5 > watermark de 3 dias) | chegada > 3 dias → `telemetry_late_quarantine`; sinistros aceitos sempre |
+| Chegada atrasada | telemetria e sinistros | 1, 2 ou 5 dias de atraso (5 > tolerância de 3 dias) | chegada > 3 dias → `telemetry_late_quarantine`; sinistros aceitos sempre |
 | CPF inválido | cadastro | dígitos verificadores errados | expectation `valid_cpf` (warn) em `dim_policyholder` |
 | E-mail nulo | cadastro | contato ausente | expectation `has_email` (warn) |
 

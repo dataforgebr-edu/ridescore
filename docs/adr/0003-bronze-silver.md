@@ -12,7 +12,7 @@ A Fase 2 transforma os arquivos do landing ([ADR 0002](0002-gerador-sintetico.md
 1. **Pipeline declarativa para o que é incremental.** A `ridescore_pipeline` (Lakeflow, serverless) tem:
    - **Bronze:** Auto Loader com **schema explícito** (o contrato do landing). Um valor que não cabe no tipo, como `"N/A"` num campo numérico, vira `null` e é guardado em `_rescued_data`. Metadados: arquivo de origem, data de chegada (`date=` da pasta) e momento da ingestão.
    - **Silver:** telemetria limpa, quarentena de atrasados, dimensões SCD2 via AUTO CDC (`sequence_by = updated_at`) e sinistros (SCD1 por `claim_id`).
-2. **Atraso é regra de negócio, medida pela data de chegada.** Um ponto é aceito se chega até **3 dias** depois do dia do evento (`datediff(_arrival_date, event_date) <= 3`). Acima disso, vai para `silver.telemetry_late_quarantine`. A regra é determinística: não depende de quando a pipeline roda nem da ordem dos arquivos. O watermark do stream (**4 dias**) serve só para limitar o estado do dedup por (`device_id`, `event_ts`), com um dia de folga.
+2. **Atraso é regra de negócio, medida pela data de chegada.** Um ponto é aceito se chega até **3 dias** depois do dia do evento (`datediff(_arrival_date, event_date) <= 3`). Acima disso, vai para `silver.telemetry_late_quarantine`. A regra é determinística: não depende de quando a pipeline roda nem da ordem dos arquivos. O dedup por (`device_id`, `event_ts`) usa um watermark de **4 dias** sobre o **momento da ingestão** (`_ingested_at`), que só cresce. Assim o estado do dedup fica limitado, sem descartar ponto aceito mesmo que o Auto Loader leia os arquivos fora da ordem de chegada. Um watermark sobre `event_ts` descartaria em silêncio um ponto antigo lido depois de arquivos mais novos.
 3. **Expectations em três níveis.**
 
    | Nível | Regras |
@@ -45,6 +45,7 @@ A Fase 2 transforma os arquivos do landing ([ADR 0002](0002-gerador-sintetico.md
 ## Consequências
 
 - **Viagens não cruzam a meia-noite (UTC).** O gerador garante isso e o recompute trabalha por dia. Dados reais exigiriam juntar viagens entre dias.
+- O job de viagens grava `riding_events` antes de `trips`. O último dia de `trips` define a próxima janela, então uma execução interrompida entre as duas escritas é refeita por completo na seguinte.
 - O job de viagens lê `telemetry_clean` em lote. Se a pipeline precisar de *full refresh*, depois dele rode o job de viagens com a tabela `silver.trips` apagada (o job refaz tudo).
 - Com amostragem de 5 a 10 s, parte das manobras bruscas não aparece (ADR 0002). Por isso as métricas da Gold serão normalizadas por distância.
 - Na Free Edition, uma pipeline que falha em modo de produção tenta de novo sozinha. Em dev, pare a atualização (`databricks pipelines stop`) antes de corrigir e reimplantar.

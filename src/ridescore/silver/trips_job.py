@@ -81,8 +81,10 @@ def build_trips(spark: SparkSession, catalog: str, start: date, end: date) -> No
         F.col("event_date").between(start, end)
     )
     trips, events = compute_trips(points)
-    replace_window(trips, f"{catalog}.silver.trips", start, end)
+    # trips last: its newest day anchors the next window, so a run that stops after the events
+    # write is redone in full next time
     replace_window(events, f"{catalog}.silver.riding_events", start, end)
+    replace_window(trips, f"{catalog}.silver.trips", start, end)
 
 
 def _max_date(spark: SparkSession, table: str, agg=F.max) -> date | None:
