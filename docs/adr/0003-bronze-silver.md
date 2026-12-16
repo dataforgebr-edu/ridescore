@@ -29,18 +29,18 @@ A Fase 2 transforma os arquivos do landing ([ADR 0002](0002-gerador-sintetico.md
 8. **Orquestração:** o job `ridescore_daily` encadeia gerar → pipeline → viagens, e em paralelo às viagens a tarefa `ops_views` recria `ops.expectation_metrics`. Ele é implantado com o agendamento pausado (ativar é decisão operacional).
 9. **PII ainda não separada.** `silver.dim_policyholder` guarda os atributos cadastrais como chegam. A separação em `policyholder_pii` e uma dimensão pseudonimizada, as máscaras e os grants ficam para a fase de governança.
 
-## Resultados medidos (dev, 12 meses simulados)
+## Resultados medidos (dev, 12 meses simulados + 1 dia, após o full refresh da Silver)
 
 | Medida | Valor |
 |---|---|
 | 1ª atualização da pipeline (ano inteiro) | ~6 min |
-| telemetria Bronze → Silver | 72,4 mi → 70,6 mi pontos |
-| quarentena (chegada > 3 dias) | 1,06 mi pontos (1,46%) |
+| telemetria Bronze → Silver | 72,6 mi → 70,8 mi pontos |
+| quarentena (chegada > 3 dias) | 1,06 mi pontos (1,47%) |
 | campos resgatados (`_rescued_data`) | 0,05% |
 | reconciliação | Silver = pontos distintos dentro da tolerância, **exatamente** (nada perdido no watermark) |
-| SCD2 | 1.178 versões para 1.000 segurados; uma versão atual por chave |
-| recompute de viagens (ano inteiro) | 34 min; 569.638 viagens, 5,45 mi km |
-| eventos | 732 mil (aceleração 171 mil, frenagem 164 mil, curva 88 mil, velocidade 308 mil) |
+| SCD2 | 1.178 versões para 1.000 segurados; uma versão atual por chave, sempre a de `updated_at` mais recente |
+| recompute de viagens (ano inteiro) | 25 min (segmentação em uma passada); 571.077 viagens, 5,47 mi km; reexecução dá totais idênticos |
+| eventos | 734 mil (aceleração 172 mil, frenagem 165 mil, curva 89 mil, velocidade 309 mil); todo evento aponta para uma viagem existente |
 
 ## Consequências
 
