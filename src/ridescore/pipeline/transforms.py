@@ -21,16 +21,27 @@ def with_file_metadata(df: DataFrame, path: Column | None = None) -> DataFrame:
         df.withColumn("_source_file", path)
         .withColumn(
             "_arrival_date",
-            F.to_date(F.regexp_extract("_source_file", r"date=(\d{4}-\d{2}-\d{2})", 1)),
+            F.regexp_extract("_source_file", r"date=(\d{4}-\d{2}-\d{2})", 1),
         )
+        .withColumn("_arrival_date", parse_date("_arrival_date"))
         .withColumn("_ingested_at", F.current_timestamp())
     )
+
+
+def parse_timestamp(column: str) -> Column:
+    """Timestamp from text; null (not an error, even with ANSI mode on) when unreadable."""
+    return F.expr(f"try_to_timestamp({column})")
+
+
+def parse_date(column: str) -> Column:
+    """Date from text; null (not an error, even with ANSI mode on) when unreadable."""
+    return F.expr(f"try_cast({column} AS DATE)")
 
 
 def typed_telemetry(df: DataFrame) -> DataFrame:
     """Event time as a timestamp, its UTC date, and how many days late the point arrived."""
     return (
-        df.withColumn("event_ts", F.to_timestamp("event_ts"))
+        df.withColumn("event_ts", parse_timestamp("event_ts"))
         .withColumn("event_date", F.to_date("event_ts"))
         .withColumn("lateness_days", F.datediff("_arrival_date", "event_date"))
     )

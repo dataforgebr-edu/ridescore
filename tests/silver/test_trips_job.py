@@ -4,7 +4,12 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from ridescore.silver.trips_job import compute_trips, recompute_window, replace_window
+from ridescore.silver.trips_job import (
+    compute_trips,
+    recompute_window,
+    replace_window,
+    trips_and_events,
+)
 
 D = date(2026, 3, 10)
 
@@ -25,6 +30,8 @@ D = date(2026, 3, 10)
         (D, D - timedelta(days=100), D, (D - timedelta(days=3), D)),
         # never before the first telemetry day
         (D, D - timedelta(days=1), D, (D - timedelta(days=1), D)),
+        # trips beyond the clean telemetry (e.g. after a full refresh): those days are emptied
+        (D + timedelta(days=10), D - timedelta(days=100), D, (D, D + timedelta(days=10))),
         # no telemetry yet
         (None, None, None, None),
     ],
@@ -88,9 +95,44 @@ def test_events_are_written_before_trips(monkeypatch):
     from ridescore.silver import trips_job
 
     written = []
-    monkeypatch.setattr(trips_job, "compute_trips", lambda points: ("trips_df", "events_df"))
+    monkeypatch.setattr(trips_job, "segment_records", lambda points: MagicMock())
+    monkeypatch.setattr(trips_job, "split_records", lambda combined: ("trips_df", "events_df"))
     monkeypatch.setattr(
         trips_job, "replace_window", lambda df, table, start, end: written.append(table)
     )
     trips_job.build_trips(MagicMock(), "cat", D, D)
     assert written == ["cat.silver.riding_events", "cat.silver.trips"]
+
+
+def test_trips_and_events_segments_once(monkeypatch):
+    """One pandas pass per device-day yields both trips and riding events, tagged by record."""
+    from ridescore.datagen.trips import TELEMETRY_COLUMNS
+    from ridescore.silver import trips_job
+    from ridescore.telemetry.events import detect_events
+    from ridescore.telemetry.segment import prepare_points, segment_trips, summarize_trips
+
+    n = 120  # 10 min at 40 km/h, one point every 5 s, with one harsh brake
+    points = pd.DataFrame(
+        {
+            "device_id": "DV000001",
+            "event_ts": pd.date_range("2026-01-05T08:00:00Z", periods=n, freq="5s"),
+            "lat": -23.55 + 5.0e-4 * pd.RangeIndex(n),
+            "lon": -46.60,
+            "gps_accuracy_m": 8.0,
+            "speed_kmh": 40.0,
+            "accel_x": [-5.0 if i == 50 else 0.0 for i in range(n)],
+            "accel_y": 0.0,
+            "accel_z": 9.81,
+            "sampling_rate_hz": 0.2,
+            "app_version": "4.1.0",
+        }
+    )[list(TELEMETRY_COLUMNS)]
+    calls = []
+    real = trips_job.segment_trips
+    monkeypatch.setattr(trips_job, "segment_trips", lambda p: calls.append(1) or real(p))
+
+    out = trips_and_events(points)
+    segmented = segment_trips(prepare_points(points))
+    assert len(calls) == 1
+    assert (out.record == "trip").sum() == len(summarize_trips(segmented)) == 1
+    assert (out.record == "event").sum() == len(detect_events(segmented)) == 1

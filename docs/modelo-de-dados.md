@@ -69,7 +69,7 @@ O ruído é injetado de propósito: cada tipo é um problema real que a pipeline
 | Cauda parada | telemetria, por viagem | moto desligada com app ativo: 2–10 min parados | a viagem termina no último ponto em movimento |
 | Duplicata | telemetria, por linha | reenvio do mesmo ponto | dedup por (`device_id`, `event_ts`) em `telemetry_clean` |
 | Fora de ordem | telemetria, por linha | linhas fora de sequência no arquivo | ordenação por `event_ts` na segmentação |
-| Campo corrompido | telemetria, por linha | campo numérico nulo ou `"N/A"` | schema explícito: valor vira `null` + `_rescued_data`; expectation `parsed_cleanly` (warn) |
+| Campo corrompido | telemetria, por linha | campo numérico nulo ou `"N/A"` | schema explícito: `"N/A"` vira `null` e o original vai para `_rescued_data` (expectation `parsed_cleanly`, warn); um campo que já chega `null` no JSON não deixa rastro em `_rescued_data` |
 | Taxas de amostragem diferentes | telemetria | duas versões do app (0,1 e 0,2 Hz) | eventos e métricas por distância (Gold) |
 | Chegada atrasada | telemetria e sinistros | 1, 2 ou 5 dias de atraso (5 > tolerância de 3 dias) | chegada > 3 dias → `telemetry_late_quarantine`; sinistros aceitos sempre |
 | CPF inválido | cadastro | dígitos verificadores errados | expectation `valid_cpf` (warn) em `dim_policyholder` |
@@ -93,9 +93,11 @@ Uma streaming table por entidade do landing (`raw_policyholder`, `raw_motorcycle
 | `telemetry_clean` | streaming table, clusterizada por `event_date` | (`device_id`, `event_ts`) | `raw_telemetry` com chegada ≤ 3 dias, deduplicada |
 | `telemetry_late_quarantine` | streaming table | linha recebida | `raw_telemetry` com chegada > 3 dias (não entra no score) |
 | `dim_policyholder`, `dim_motorcycle`, `dim_policy`, `dim_device` | AUTO CDC SCD2 | uma linha por versão da chave; versão atual com `__END_AT IS NULL` | `raw_*` ordenado por `updated_at` |
-| `claims` | AUTO CDC SCD1 | `claim_id` | `raw_claim` (última entrega) |
+| `claims` | AUTO CDC SCD1 | `claim_id` | `raw_claim` (última entrega, ordenada por `_arrival_date` e `_ingested_at`) |
 | `trips` | Delta, job `ridescore_silver_trips` | `trip_id` | `telemetry_clean`, recalculada por janela de dias |
 | `riding_events` | Delta, job `ridescore_silver_trips` | `event_id` | idem |
+
+As colunas de metadados do Bronze não vão para as dimensões nem para `claims`. Datas e horários ilegíveis viram `null` (`try_to_timestamp` / `try_cast`), sem falhar a atualização. A pipeline e o job de viagens usam fuso UTC.
 
 Colunas adicionadas: em `telemetry_clean`, `event_ts` vira timestamp e são incluídos `event_date` (UTC) e `lateness_days`. Nas dimensões, datas viram `DATE` e a `dim_policyholder` ganha `cpf_valid`. Por enquanto, `dim_policyholder` traz a PII como chegou; a separação fica para a fase de governança.
 
@@ -123,4 +125,4 @@ Colunas adicionadas: em `telemetry_clean`, `event_ts` vira timestamp e são incl
 
 ### Qualidade
 
-O event log da pipeline fica em `ops.pipeline_event_log`; `ops.expectation_metrics` mostra, por atualização, quantas linhas passaram e falharam em cada expectation.
+O event log da pipeline fica em `ops.pipeline_event_log`; `ops.expectation_metrics` mostra, por atualização, quantas linhas passaram e falharam em cada expectation. A view é recriada pela tarefa `ops_views` do `ridescore_daily`.

@@ -16,7 +16,6 @@ from pyspark.sql import functions as F
 
 from ridescore.datagen.trips import TELEMETRY_COLUMNS
 from ridescore.pipeline.transforms import TOLERANCE_DAYS
-from ridescore.silver.ops_views import ensure_ops_views
 from ridescore.telemetry.events import EVENT_COLUMNS, detect_events
 from ridescore.telemetry.segment import TRIP_COLUMNS, prepare_points, segment_trips, summarize_trips
 
@@ -37,30 +36,56 @@ def recompute_window(
     clean_max: date | None,
     tolerance_days: int = TOLERANCE_DAYS,
 ) -> tuple[date, date] | None:
-    """Event days to rebuild: from `tolerance_days` before the last built day to the newest."""
+    """Event days to rebuild: from `tolerance_days` before the last built day to the newest.
+
+    If trips already go past the clean telemetry (it was rebuilt with fewer days), the window
+    stretches to the last trip day so those days are emptied instead of left stale.
+    """
     if clean_max is None:
         return None
     if trips_max is None:
         return clean_min, clean_max
-    return max(clean_min, trips_max - timedelta(days=tolerance_days)), clean_max
+    start = min(max(clean_min, trips_max - timedelta(days=tolerance_days)), clean_max)
+    return start, max(clean_max, trips_max)
 
 
-def _trips(points: pd.DataFrame) -> pd.DataFrame:
-    trips = summarize_trips(segment_trips(prepare_points(points)))
-    return trips.astype({"n_points": "int64", "gps_outliers": "int64"})[list(TRIP_COLUMNS)]
+def _columns(ddl: str) -> dict[str, str]:
+    return dict(field.strip().split(" ", 1) for field in ddl.split(","))
 
 
-def _events(points: pd.DataFrame) -> pd.DataFrame:
-    events = detect_events(segment_trips(prepare_points(points)))
-    return events.astype({"n_points": "int64"})[list(EVENT_COLUMNS)]
+TRIP_FIELDS, EVENT_FIELDS = _columns(TRIPS_SCHEMA), _columns(EVENTS_SCHEMA)
+COMBINED_FIELDS = {"record": "string", **TRIP_FIELDS, **EVENT_FIELDS}
+COMBINED_SCHEMA = ", ".join(f"{name} {kind}" for name, kind in COMBINED_FIELDS.items())
+
+
+def trips_and_events(points: pd.DataFrame) -> pd.DataFrame:
+    """Trips and riding events of one device-day, segmented once, tagged by `record`."""
+    segmented = segment_trips(prepare_points(points))
+    trips = summarize_trips(segmented)[list(TRIP_COLUMNS)].assign(record="trip")
+    events = detect_events(segmented)[list(EVENT_COLUMNS)].assign(record="event")
+    out = pd.concat([trips, events], ignore_index=True).reindex(columns=list(COMBINED_FIELDS))
+    return out.astype({"n_points": "Int64", "gps_outliers": "Int64"})
+
+
+def segment_records(points: DataFrame) -> DataFrame:
+    """Trips and riding events together (one pandas call per device-day), tagged by `record`."""
+    return (
+        points.select(*TELEMETRY_COLUMNS, "event_date")
+        .groupBy("device_id", "event_date")
+        .applyInPandas(trips_and_events, COMBINED_SCHEMA)
+    )
+
+
+def split_records(combined: DataFrame) -> tuple[DataFrame, DataFrame]:
+    def part(record: str, fields: dict[str, str]) -> DataFrame:
+        return combined.where(F.col("record") == record).select(*fields)
+
+    return part("trip", TRIP_FIELDS), part("event", EVENT_FIELDS)
 
 
 def compute_trips(points: DataFrame) -> tuple[DataFrame, DataFrame]:
-    """Trips and riding events from clean telemetry points (one pandas call per device-day)."""
-    grouped = points.select(*TELEMETRY_COLUMNS, "event_date").groupBy("device_id", "event_date")
-    return grouped.applyInPandas(_trips, TRIPS_SCHEMA), grouped.applyInPandas(
-        _events, EVENTS_SCHEMA
-    )
+    """Trips and riding events from clean telemetry points."""
+    return split_records(segment_records(points))
 
 
 def replace_window(df: DataFrame, table: str, start: date, end: date) -> None:
@@ -80,11 +105,17 @@ def build_trips(spark: SparkSession, catalog: str, start: date, end: date) -> No
     points = spark.read.table(f"{catalog}.silver.telemetry_clean").where(
         F.col("event_date").between(start, end)
     )
-    trips, events = compute_trips(points)
-    # trips last: its newest day anchors the next window, so a run that stops after the events
-    # write is redone in full next time
-    replace_window(events, f"{catalog}.silver.riding_events", start, end)
-    replace_window(trips, f"{catalog}.silver.trips", start, end)
+    # staged once so the pandas segmentation runs once for both tables (serverless has no cache)
+    staging = f"{catalog}.ops.trips_staging"
+    segment_records(points).write.mode("overwrite").saveAsTable(staging)
+    try:
+        trips, events = split_records(spark.read.table(staging))
+        # trips last: its newest day anchors the next window, so a run that stops after the
+        # events write is redone in full next time
+        replace_window(events, f"{catalog}.silver.riding_events", start, end)
+        replace_window(trips, f"{catalog}.silver.trips", start, end)
+    finally:
+        spark.sql(f"DROP TABLE IF EXISTS {staging}")
 
 
 def _max_date(spark: SparkSession, table: str, agg=F.max) -> date | None:
@@ -111,7 +142,6 @@ def main(argv: list[str] | None = None) -> None:
     else:
         print(f"Rebuilding trips and riding events for {window[0]}..{window[1]}")
         build_trips(spark, args.catalog, *window)
-    ensure_ops_views(spark, args.catalog)
 
 
 if __name__ == "__main__":

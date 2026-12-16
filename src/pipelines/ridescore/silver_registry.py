@@ -3,7 +3,7 @@
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 
-from ridescore.pipeline.transforms import cpf_valid
+from ridescore.pipeline.transforms import METADATA_COLUMNS, cpf_valid, parse_date, parse_timestamp
 
 # entity -> (key, date columns, quality rules that only warn)
 DIMENSIONS = {
@@ -16,15 +16,14 @@ DIMENSIONS = {
     "policy": ("policy_id", ["start_date", "end_date"], {"valid_period": "start_date < end_date"}),
     "device": ("device_id", ["valid_from", "valid_to"], {}),
 }
-DROPPED_METADATA = ["_source_file", "_ingested_at", "_rescued_data"]
 
 
 def _dimension(entity: str, key: str, dates: list[str], warn: dict[str, str]) -> None:
     def changes():
         df = spark.readStream.table(f"bronze.raw_{entity}")  # noqa: F821
-        df = df.withColumn("updated_at", F.to_timestamp("updated_at"))
+        df = df.withColumn("updated_at", parse_timestamp("updated_at"))
         for c in dates:
-            df = df.withColumn(c, F.to_date(c))
+            df = df.withColumn(c, parse_date(c))
         if entity == "policyholder":
             df = df.withColumn("cpf_valid", cpf_valid("cpf"))
         return df
@@ -44,7 +43,7 @@ def _dimension(entity: str, key: str, dates: list[str], warn: dict[str, str]) ->
         keys=[key],
         sequence_by="updated_at",
         stored_as_scd_type=2,
-        except_column_list=DROPPED_METADATA,
+        except_column_list=list(METADATA_COLUMNS),
     )
 
 
@@ -57,7 +56,7 @@ for _entity, (_key, _dates, _warn) in DIMENSIONS.items():
 @dp.expect_or_fail("key_present", "claim_id IS NOT NULL")
 def claim_changes():
     return spark.readStream.table("bronze.raw_claim").withColumn(  # noqa: F821
-        "occurrence_date", F.to_date("occurrence_date")
+        "occurrence_date", parse_date("occurrence_date")
     )
 
 
@@ -66,6 +65,9 @@ dp.create_auto_cdc_flow(
     target="claims",
     source="claim_changes",
     keys=["claim_id"],
-    sequence_by="_ingested_at",
+    # the delivery day orders resends; the backfill ingests many days in one batch (same
+    # _ingested_at), so ingestion time alone would tie
+    sequence_by=F.struct("_arrival_date", "_ingested_at"),
+    except_column_list=list(METADATA_COLUMNS),
     stored_as_scd_type=1,
 )

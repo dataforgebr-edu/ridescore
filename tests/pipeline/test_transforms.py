@@ -40,6 +40,19 @@ def test_lateness_split_and_dedup(spark):
     ]
 
 
+def test_unparseable_dates_become_null(spark):
+    """With ANSI mode on, a malformed timestamp or date must become null, not fail the update."""
+    from ridescore.pipeline.transforms import parse_date, parse_timestamp
+
+    spark.conf.set("spark.sql.ansi.enabled", "true")
+    df = spark.createDataFrame(
+        [("2026-01-05T08:00:00Z", "2026-01-05"), ("N/A", "31/02/2026")], "ts string, d string"
+    )
+    got = df.select(parse_timestamp("ts").alias("ts"), parse_date("d").alias("d")).collect()
+    assert [r.d for r in got] == [__import__("datetime").date(2026, 1, 5), None]
+    assert got[0].ts is not None and got[1].ts is None
+
+
 def test_cpf_valid_matches_generator(spark):
     """The SQL check-digit rule used by the expectation agrees with the generator's."""
     rng = np.random.default_rng(3)

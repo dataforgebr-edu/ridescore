@@ -1,5 +1,7 @@
 """Observability views over the pipeline event log (published to ops.pipeline_event_log)."""
 
+import argparse
+
 EXPECTATIONS_TYPE = (
     "array<struct<name:string,dataset:string,passed_records:bigint,failed_records:bigint>>"
 )
@@ -29,3 +31,16 @@ def ensure_ops_views(spark, catalog: str) -> None:
           AND details:flow_progress.data_quality.expectations IS NOT NULL
         """
     )
+
+
+def main(argv: list[str] | None = None) -> None:
+    from pyspark.sql import SparkSession
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--catalog", required=True)
+    args = parser.parse_args(argv)
+    ensure_ops_views(SparkSession.builder.getOrCreate(), args.catalog)
+
+
+if __name__ == "__main__":
+    main()

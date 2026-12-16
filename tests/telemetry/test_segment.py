@@ -107,3 +107,16 @@ def test_segment_edge_cases(case, n_trips, n_points, gps_outliers, distance_km):
     assert trips.gps_outliers.sum() == gps_outliers
     if distance_km is not None:
         assert trips.distance_km.sum() == pytest.approx(distance_km, rel=0.01)
+
+
+def test_segment_keeps_devices_apart():
+    """Interleaved points of two devices segment exactly as each device alone."""
+    a = _idle_tail_then_new_trip()
+    b = _signal_gap().assign(device_id="DV000002", lat=lambda d: d.lat + 0.1)
+    both = _trips(pd.concat([a, b]).sort_values("event_ts"))
+    alone = pd.concat([_trips(a), _trips(b)])
+    assert (
+        both.sort_values("trip_id")
+        .reset_index(drop=True)
+        .equals(alone.sort_values("trip_id").reset_index(drop=True))
+    )

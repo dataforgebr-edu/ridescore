@@ -83,7 +83,7 @@ databricks bundle run ridescore_silver_trips -t dev --profile <perfil>
 
 A primeira atualização sobre o backfill de 12 meses leva cerca de 6 min; o job de viagens leva cerca de 35 min na primeira vez (o ano inteiro) e depois refaz só os últimos 4 dias. Em prod, como no gerador, dispare os jobs já implantados pela interface ou com `jobs run-now` / `pipelines start-update`.
 
-**Encadeamento diário.** `ridescore_daily` roda gerar 1 dia → pipeline → viagens (cerca de 16 min, quase tudo inicialização do serverless). O agendamento (06:00, horário de Brasília) é implantado **pausado** nos dois ambientes; para ativar, use *Jobs & Pipelines → `ridescore_daily_<alvo>` → Schedule → Resume*. Lembre que dev e prod disputam a mesma cota e que a Free Edition permite uma pipeline ativa por vez.
+**Encadeamento diário.** `ridescore_daily` roda gerar 1 dia → pipeline → viagens e `ops_views` (cerca de 16 min, quase tudo inicialização do serverless). O agendamento (06:00, horário de Brasília) é implantado **pausado** nos dois ambientes; para ativar, use *Jobs & Pipelines → `ridescore_daily_<alvo>` → Schedule → Resume*. Lembre que dev e prod disputam a mesma cota e que a Free Edition permite uma pipeline ativa por vez.
 
 **Conferir a qualidade:**
 

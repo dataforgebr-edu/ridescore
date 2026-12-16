@@ -38,6 +38,7 @@ select = ["E", "F", "I", "UP", "B"]
 platform_check = "ridescore.platform_check:main"
 datagen = "ridescore.datagen.job:main"
 silver_trips = "ridescore.silver.trips_job:main"
+ops_views = "ridescore.silver.ops_views:main"
 
 [tool.databricks.environment]
 environment_version = "6"

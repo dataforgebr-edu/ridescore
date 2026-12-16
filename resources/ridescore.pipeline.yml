@@ -13,6 +13,7 @@ resources:
             include: ../src/pipelines/ridescore/**
       configuration:
         landing_root: /Volumes/${var.catalog}/landing/raw
+        spark.sql.session.timeZone: UTC  # event_date is the UTC day, as in the trips job
       event_log:
         catalog: ${var.catalog}
         schema: ops
