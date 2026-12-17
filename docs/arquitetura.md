@@ -36,7 +36,24 @@ job (Spark): estado em ops.datagen_state (MERGE) e chamada do runner
 
 Detalhes do contrato em [modelo de dados](modelo-de-dados.md) e decisões no [ADR 0002](adr/0002-gerador-sintetico.md).
 
-> Status: Fases 0 (fundação) e 1 (gerador) implementadas. As camadas acima são construídas nas fases seguintes.
+### Bronze e Silver (Fase 2)
+
+```
+landing/raw ─Auto Loader─► bronze.raw_*  (schema explícito, _rescued_data, data de chegada)
+                               │
+   ridescore_pipeline          ├─► silver.telemetry_clean        (chegada ≤ 3 dias, dedup, expectations)
+                               ├─► silver.telemetry_late_quarantine
+                               ├─► silver.dim_* (AUTO CDC SCD2) · silver.claims
+                               └─► ops.pipeline_event_log ─► ops.expectation_metrics
+telemetry_clean ─► job ridescore_silver_trips (ridescore.telemetry via applyInPandas,
+                   janela dos últimos dias, replaceWhere) ─► silver.trips · silver.riding_events
+
+ridescore_daily = ridescore_datagen → ridescore_pipeline → ridescore_silver_trips
+```
+
+Decisões no [ADR 0003](adr/0003-bronze-silver.md).
+
+> Status: Fases 0 (fundação), 1 (gerador) e 2 (Bronze/Silver) implementadas. Gold, ML, governança e consumo vêm nas fases seguintes.
 
 ## Ambientes
 

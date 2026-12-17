@@ -1,6 +1,6 @@
 # Operação — ridescore
 
-Procedimentos para rodar e manter o gerador de dados sintéticos (`ridescore_datagen`) depois do deploy. Contexto e decisões em [ADR 0002](adr/0002-gerador-sintetico.md); contrato dos arquivos em [modelo de dados](modelo-de-dados.md).
+Procedimentos para rodar e manter, depois do deploy, o gerador de dados sintéticos (`ridescore_datagen`), a pipeline Bronze/Silver (`ridescore_pipeline`), o job de viagens (`ridescore_silver_trips`) e o encadeamento diário (`ridescore_daily`). Contexto e decisões em [ADR 0002](adr/0002-gerador-sintetico.md); contrato dos arquivos em [modelo de dados](modelo-de-dados.md).
 
 ## Como o job decide o que gerar
 
@@ -70,7 +70,37 @@ for d in policyholder motorcycle policy device telemetry claim _pending; do
 done
 ```
 
-Depois, refaça o backfill. Em prod, o reset apaga dados que a pipeline já consumiu: faça-o junto com um *full refresh* da pipeline (a partir da Fase 2).
+Depois, refaça o backfill. A pipeline já consumiu os arquivos antigos, então o reset precisa vir junto com um *full refresh* da pipeline e a reconstrução das viagens (veja abaixo).
+
+## Pipeline Bronze/Silver
+
+Depois de gerar dados, atualize a pipeline. Cada atualização processa só os arquivos novos (Auto Loader):
+
+```bash
+databricks bundle run ridescore_pipeline -t dev --profile <perfil>
+databricks bundle run ridescore_silver_trips -t dev --profile <perfil>
+```
+
+A primeira atualização sobre o backfill de 12 meses leva cerca de 6 min; o job de viagens leva cerca de 35 min na primeira vez (o ano inteiro) e depois refaz só os últimos 4 dias. Em prod, como no gerador, dispare os jobs já implantados pela interface ou com `jobs run-now` / `pipelines start-update`.
+
+**Encadeamento diário.** `ridescore_daily` roda gerar 1 dia → pipeline → viagens e `ops_views` (cerca de 16 min, quase tudo inicialização do serverless). O agendamento (06:00, horário de Brasília) é implantado **pausado** nos dois ambientes; para ativar, use *Jobs & Pipelines → `ridescore_daily_<alvo>` → Schedule → Resume*. Lembre que dev e prod disputam a mesma cota e que a Free Edition permite uma pipeline ativa por vez.
+
+**Conferir a qualidade:**
+
+```sql
+SELECT dataset, expectation, sum(passed_records) passed, sum(failed_records) failed
+FROM ridescore_dev.ops.expectation_metrics GROUP BY ALL ORDER BY ALL;
+
+SELECT count(*) FROM ridescore_dev.silver.telemetry_late_quarantine;  -- ~1,5% da telemetria
+```
+
+**Full refresh** (apaga as tabelas da pipeline e reprocessa todo o landing): só depois de resetar o catálogo ou mudar o schema do Bronze. Depois dele, apague `silver.trips` e `silver.riding_events` e rode `ridescore_silver_trips`, que refaz tudo.
+
+```bash
+databricks bundle run ridescore_pipeline -t dev --profile <perfil> --full-refresh-all
+databricks experimental aitools tools query \
+  "DROP TABLE IF EXISTS ridescore_dev.silver.trips; DROP TABLE IF EXISTS ridescore_dev.silver.riding_events" --profile <perfil>
+```
 
 ## Problemas comuns
 
@@ -80,3 +110,5 @@ Depois, refaça o backfill. Em prod, o reset apaga dados que a pipeline já cons
 | job não encontrado no `bundle run -t prod` | prod é implantado pelo service principal | usar a interface ou `jobs run-now` |
 | execução interrompida por cota | cota diária da Free Edition | rodar de novo no dia seguinte (idempotente) |
 | pastas `_pending/release=…` antigas | atrasos ainda não liberados | normal; saem nas próximas execuções |
+| `An active update ... already exists` | uma atualização que falhou está sendo repetida automaticamente | `databricks pipelines stop <pipeline_id>` e rode de novo |
+| expectation `key_present` falhou a atualização | cadastro ou sinistro sem chave no landing | corrigir a origem; a regra impede um CDC inconsistente |

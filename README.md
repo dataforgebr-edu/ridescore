@@ -4,7 +4,7 @@ Usage-based motorcycle insurance on Databricks: turning raw, noisy riding teleme
 (GPS + accelerometer) into a governed **driver risk score**, and measuring how much
 telemetry improves risk estimation over a traditional profile-only model.
 
-> **Status:** Phase 1 — synthetic data generator (daily batches of registry changes, noisy telemetry and claims into the landing volume).
+> **Status:** Phase 2 — Bronze/Silver: Lakeflow pipeline (Auto Loader, late-data quarantine, SCD2 via AUTO CDC, expectations) plus trips and riding events rebuilt by a windowed job.
 
 ## Local setup
 
@@ -14,6 +14,13 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12.
 uv sync                      # create the virtualenv and install dev tools
 uv run pytest                # run the test suite
 uv run pre-commit install    # enable git hooks (ruff, secret checks)
+```
+
+Integration tests run Spark code on serverless compute through Databricks Connect
+(installed by `uv sync`, matching serverless environment 6) and are skipped by default:
+
+```bash
+DATABRICKS_CONFIG_PROFILE=<your-profile> uv run python -m pytest -m integration
 ```
 
 ## Deploy
@@ -44,6 +51,18 @@ Slice the backfill with `max_days` to keep each run short:
 databricks bundle run ridescore_datagen -t dev --profile <your-profile> --params max_days=180
 databricks bundle run ridescore_datagen -t dev --profile <your-profile>             # rest of the backfill
 databricks bundle run ridescore_datagen -t dev --profile <your-profile> --params days=1
+```
+
+### Bronze/Silver pipeline
+
+`ridescore_pipeline` ingests the landing files into `bronze.raw_*` and builds the Silver
+tables; `ridescore_silver_trips` rebuilds trips and riding events for the days that can still
+receive late data. `ridescore_daily` chains generator → pipeline → trips (schedule paused).
+
+```bash
+databricks bundle run ridescore_pipeline -t dev --profile <your-profile>
+databricks bundle run ridescore_silver_trips -t dev --profile <your-profile>
+databricks bundle run ridescore_daily -t dev --profile <your-profile>   # one simulated day end to end
 ```
 
 Prod runs, resets and troubleshooting: see the [operations runbook](docs/operacao.md) (Portuguese).
