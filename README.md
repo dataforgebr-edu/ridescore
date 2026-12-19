@@ -67,6 +67,14 @@ databricks bundle run ridescore_daily -t dev --profile <your-profile>   # one si
 
 Prod runs, resets and troubleshooting: see the [operations runbook](docs/operacao.md) (Portuguese).
 
+## Development workflow
+
+Each phase starts in an exploration notebook ([`notebooks/`](notebooks/README.md), Portuguese):
+discover the data or platform and prototype the transformations on a small sample, writing down
+every finding and the decision it drives. Only then does the logic become package code with
+tests, wired into the bundle. Notebooks import from the package (never copy it), run from the IDE
+through Databricks Connect or from a workspace Git folder, and are committed without outputs.
+
 ## Documentation
 
 Technical documentation ([architecture](docs/arquitetura.md), [data model](docs/modelo-de-dados.md), [operations](docs/operacao.md), [ADRs](docs/adr/)) lives in [`docs/`](docs/) (Portuguese).

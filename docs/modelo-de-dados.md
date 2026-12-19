@@ -125,4 +125,4 @@ Colunas adicionadas: em `telemetry_clean`, `event_ts` vira timestamp e são incl
 
 ### Qualidade
 
-O event log da pipeline fica em `ops.pipeline_event_log`; `ops.expectation_metrics` mostra, por atualização, quantas linhas passaram e falharam em cada expectation. A view é recriada pela tarefa `ops_views` do `ridescore_daily`.
+O event log da pipeline fica em `ops.pipeline_event_log`; `ops.expectation_metrics` mostra, por atualização, quantas linhas passaram e falharam em cada expectation. A view é recriada pela tarefa `ops_views` do `ridescore_daily`. Uma regra cujo resultado é `null` conta como falha: `plausible_speed` e `gps_accurate` reprovam também os pontos com velocidade ou precisão nulas (campo corrompido), não só os valores fora da faixa.
