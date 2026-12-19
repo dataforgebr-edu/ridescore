@@ -38,6 +38,10 @@ targets:
     # bundle lives in that principal's home folder, which other workspace users cannot edit.
     variables:
       catalog: ridescore_prod
+    # Exploration notebooks are a dev tool; they are not shipped to prod.
+    sync:
+      exclude:
+        - notebooks/**
     # Prod is deployed by the CI service principal; declared here so deploys never drift from UI edits.
     permissions:
       - level: CAN_MANAGE

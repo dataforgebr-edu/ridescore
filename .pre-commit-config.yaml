@@ -22,6 +22,11 @@ repos:
         entry: uv run ruff format
         language: system
         types: [python]
+      - id: nbstripout
+        name: nbstripout (notebook outputs never committed)
+        entry: uv run nbstripout
+        language: system
+        types: [jupyter]
       - id: forbidden-paths
         name: forbidden paths
         entry: uv run python scripts/check_private_paths.py
