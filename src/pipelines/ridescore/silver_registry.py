@@ -1,4 +1,4 @@
-"""Silver registry: SCD2 dimensions (AUTO CDC on updated_at) and claims (latest per claim)."""
+"""Silver registry: SCD2 entity histories (AUTO CDC on updated_at) and claims (latest per claim)."""
 
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 from ridescore.pipeline.transforms import METADATA_COLUMNS, cpf_valid, parse_date, parse_timestamp
 
 # entity -> (key, date columns, quality rules that only warn)
-DIMENSIONS = {
+HISTORIES = {
     "policyholder": (
         "policyholder_id",
         ["birth_date", "license_date"],
@@ -18,7 +18,7 @@ DIMENSIONS = {
 }
 
 
-def _dimension(entity: str, key: str, dates: list[str], warn: dict[str, str]) -> None:
+def _history(entity: str, key: str, dates: list[str], warn: dict[str, str]) -> None:
     def changes():
         df = spark.readStream.table(f"bronze.raw_{entity}")  # noqa: F821
         df = df.withColumn("updated_at", parse_timestamp("updated_at"))
@@ -34,11 +34,11 @@ def _dimension(entity: str, key: str, dates: list[str], warn: dict[str, str]) ->
     dp.temporary_view(name=f"{entity}_changes")(view)
 
     dp.create_streaming_table(
-        name=f"dim_{entity}",
+        name=f"{entity}_history",
         comment=f"{entity} history (SCD2): one row per version, current rows have __END_AT NULL.",
     )
     dp.create_auto_cdc_flow(
-        target=f"dim_{entity}",
+        target=f"{entity}_history",
         source=f"{entity}_changes",
         keys=[key],
         sequence_by="updated_at",
@@ -47,8 +47,8 @@ def _dimension(entity: str, key: str, dates: list[str], warn: dict[str, str]) ->
     )
 
 
-for _entity, (_key, _dates, _warn) in DIMENSIONS.items():
-    _dimension(_entity, _key, _dates, _warn)
+for _entity, (_key, _dates, _warn) in HISTORIES.items():
+    _history(_entity, _key, _dates, _warn)
 
 
 @dp.temporary_view(name="claim_changes")

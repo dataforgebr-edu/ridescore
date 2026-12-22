@@ -11,7 +11,7 @@ A Fase 2 transforma os arquivos do landing ([ADR 0002](0002-gerador-sintetico.md
 
 1. **Pipeline declarativa para o que é incremental.** A `ridescore_pipeline` (Lakeflow, serverless) tem:
    - **Bronze:** Auto Loader com **schema explícito** (o contrato do landing). Um valor que não cabe no tipo, como `"N/A"` num campo numérico, vira `null` e é guardado em `_rescued_data`. Metadados: arquivo de origem, data de chegada (`date=` da pasta) e momento da ingestão.
-   - **Silver:** telemetria limpa, quarentena de atrasados, dimensões SCD2 via AUTO CDC (`sequence_by = updated_at`) e sinistros (SCD1 por `claim_id`, ordenados pela data de chegada e depois pela ingestão: no backfill, vários dias entram no mesmo lote com o mesmo `_ingested_at`). Datas ilegíveis viram `null` com `try_to_timestamp` / `try_cast`, sem derrubar a atualização em modo ANSI, e a sessão usa fuso UTC.
+   - **Silver:** telemetria limpa, quarentena de atrasados, históricos SCD2 via AUTO CDC (`sequence_by = updated_at`) e sinistros (SCD1 por `claim_id`, ordenados pela data de chegada e depois pela ingestão: no backfill, vários dias entram no mesmo lote com o mesmo `_ingested_at`). Datas ilegíveis viram `null` com `try_to_timestamp` / `try_cast`, sem derrubar a atualização em modo ANSI, e a sessão usa fuso UTC.
 2. **Atraso é regra de negócio, medida pela data de chegada.** Um ponto é aceito se chega até **3 dias** depois do dia do evento (`datediff(_arrival_date, event_date) <= 3`). Acima disso, vai para `silver.telemetry_late_quarantine`. A regra é determinística: não depende de quando a pipeline roda nem da ordem dos arquivos. O dedup por (`device_id`, `event_ts`) usa um watermark de **4 dias** sobre o **momento da ingestão** (`_ingested_at`), que só cresce. Assim o estado do dedup fica limitado, sem descartar ponto aceito mesmo que o Auto Loader leia os arquivos fora da ordem de chegada. Um watermark sobre `event_ts` descartaria em silêncio um ponto antigo lido depois de arquivos mais novos.
 3. **Expectations em três níveis.**
 
@@ -27,7 +27,7 @@ A Fase 2 transforma os arquivos do landing ([ADR 0002](0002-gerador-sintetico.md
 6. **GPS inválido** (posição ausente, precisão ≥ 100 m, ou pico isolado com velocidade implícita > 250 km/h na entrada e na saída) fica fora do cálculo de distância e é contado em `gps_outliers`.
 7. **Eventos:** frenagem brusca (`accel_x` ≤ −3,5 m/s²), aceleração brusca (≥ 3,5), curva brusca (|`accel_y`| ≥ 3,0) e excesso de velocidade (> 70 km/h). Pontos consecutivos do mesmo tipo formam um único evento.
 8. **Orquestração:** o job `ridescore_daily` encadeia gerar → pipeline → viagens, e em paralelo às viagens a tarefa `ops_views` recria `ops.expectation_metrics`. Ele é implantado com o agendamento pausado (ativar é decisão operacional).
-9. **PII ainda não separada.** `silver.dim_policyholder` guarda os atributos cadastrais como chegam. A separação em `policyholder_pii` e uma dimensão pseudonimizada, as máscaras e os grants ficam para a fase de governança.
+9. **PII ainda não separada.** `silver.policyholder_history` (criada como `dim_policyholder`; os históricos SCD2 foram renomeados de `dim_*` para `*_history` para não se confundirem com as dimensões de consumo da Gold) guarda os atributos cadastrais como chegam. A separação em `policyholder_pii` e uma dimensão pseudonimizada, as máscaras e os grants ficam para a fase de governança.
 
 ## Resultados medidos (dev, 12 meses simulados + 1 dia, após o full refresh da Silver)
 
