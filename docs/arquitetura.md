@@ -12,7 +12,7 @@ Uma seguradora de motos quer precificar pelo comportamento real de pilotagem, e 
                                  ▼
    Lakeflow Declarative Pipeline
    BRONZE  dados brutos + metadados de arquivo
-   SILVER  telemetria limpa, viagens, eventos de pilotagem, dimensões SCD2, PII segregada
+   SILVER  telemetria limpa, viagens, eventos de pilotagem, históricos SCD2, PII segregada
    GOLD    métricas e features por condutor, score comportamental, carteira
                                  │
                                  ▼
@@ -43,7 +43,7 @@ landing/raw ─Auto Loader─► bronze.raw_*  (schema explícito, _rescued_data
                                │
    ridescore_pipeline          ├─► silver.telemetry_clean        (chegada ≤ 3 dias, dedup, expectations)
                                ├─► silver.telemetry_late_quarantine
-                               ├─► silver.dim_* (AUTO CDC SCD2) · silver.claims
+                               ├─► silver.*_history (AUTO CDC SCD2) · silver.claims
                                └─► ops.pipeline_event_log ─► ops.expectation_metrics
 telemetry_clean ─► job ridescore_silver_trips (ridescore.telemetry via applyInPandas,
                    janela dos últimos dias, replaceWhere) ─► silver.trips · silver.riding_events
